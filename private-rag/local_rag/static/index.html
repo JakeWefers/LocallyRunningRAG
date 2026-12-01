@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Local Library · Private document chat</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar" id="sidebar" aria-label="Conversations">
+    <a class="brand" href="/">Local Library</a>
+    <button id="new-chat" class="new-chat" type="button" aria-keyshortcuts="Meta+K Control+K">New chat</button>
+    <div id="chat-list" class="chat-list"><p class="muted">No conversations yet.</p></div>
+  </aside>
+
+  <main class="workspace">
+    <header class="topbar">
+      <button id="menu-toggle" class="mobile-only" type="button" aria-controls="sidebar" aria-expanded="false">Menu</button>
+      <strong id="chat-title" class="chat-title">New conversation</strong>
+      <button id="open-library" type="button" aria-haspopup="dialog">Documents</button>
+      <button id="sources-toggle" type="button" aria-controls="sources-panel" aria-expanded="false">Sources</button>
+    </header>
+    <div id="setup-banner" class="setup-banner" role="status" hidden></div>
+
+    <div class="conversation-layout">
+      <section class="chat-area" aria-label="Chat">
+        <div class="chat-scroll" id="chat-scroll">
+          <div id="messages" class="messages" aria-live="polite"></div>
+        </div>
+        <div class="composer-region">
+          <div id="activity" class="activity" role="status" hidden>
+            <span id="activity-title">Interpreting your question locally…</span>
+            <span id="activity-query"></span>
+          </div>
+          <form id="composer" class="composer">
+            <label for="question" class="sr-only">Ask about your documents</label>
+            <span class="prompt-symbol" aria-hidden="true">&gt;</span>
+            <textarea id="question" rows="1" maxlength="1600" placeholder="Ask about your documents…"></textarea>
+            <button id="send" type="submit" aria-label="Send question">Send</button>
+            <button id="stop" type="button" hidden>Stop</button>
+          </form>
+          <div class="composer-status">
+            <span id="model-status">Checking local model…</span>
+            <span class="context-status" tabindex="0" aria-describedby="context-detail">
+              <span id="context-usage">Context unavailable</span>
+              <span id="context-detail" class="context-detail" role="tooltip">Token counts for the last model call are unavailable.</span>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <aside class="sources-panel" id="sources-panel" aria-label="Sources" hidden>
+        <div id="source-list"><p class="muted">No sources yet.</p></div>
+      </aside>
+    </div>
+  </main>
+
+  <dialog id="library-dialog" class="library-dialog" aria-labelledby="library-title">
+    <div class="dialog-header">
+      <h2 id="library-title">Document library</h2>
+      <button id="close-library" type="button">Close</button>
+    </div>
+    <label class="dropzone" id="dropzone" for="file-input">
+      <strong>Choose or drop documents</strong>
+      <span class="muted">PDF, Word, Markdown or text · 100 MB per file</span>
+      <input id="file-input" class="sr-only" type="file" accept=".pdf,.docx,.md,.txt" multiple>
+    </label>
+    <p class="muted import-note">Indexes text and simple tables. Scanned PDFs need OCR.</p>
+    <div id="import-progress" class="import-progress" hidden></div>
+    <div class="library-summary">
+      <strong id="library-summary">No indexed documents yet</strong>
+      <button id="dialog-samples" type="button">Load Altium sample</button>
+    </div>
+    <div id="document-list" class="document-list"></div>
+    <details class="sample-questions">
+      <summary>Altium sample questions</summary>
+      <div lang="de">
+        <button type="button" data-prompt="Wie deaktiviere ich die Netzwerkaktivitäten im Altium Designer?">Wie schalte ich Netzwerkaktivitäten ab?</button>
+        <button type="button" data-prompt="Welche Einstellungen empfiehlt das Handbuch für automatische Sicherungen?">Wie richte ich automatische Sicherungen ein?</button>
+        <button type="button" data-prompt="Mit welchen Tasten kann ich ein Leiterplattenobjekt drehen?">Wie drehe ich ein Leiterplattenobjekt?</button>
+      </div>
+    </details>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,210 @@
+{
+  "qwen3:1.7b|qwen3-embedding:0.6b": {
+    "Q01": [
+      2,
+      0,
+      "2,4 bar korrekt. Freigabeprotokoll erwähnt, der Link fehlt."
+    ],
+    "Q02": [
+      0,
+      0,
+      "Keine Suche. Beide geforderten Werte fehlen; stattdessen sachfremde Bedingungen."
+    ],
+    "Q03": [
+      2,
+      0,
+      "Beide geforderten Angaben korrekt; beide Sollquellen gefunden, keine verlinkt."
+    ],
+    "Q04": [
+      2,
+      2,
+      "18 A für das richtige Gerät und anklickbarer Verweis auf die passende Anleitung."
+    ],
+    "Q05": [
+      1,
+      0,
+      "Fälligkeit richtig erkannt, Frist 06:35 falsch. Keine Suche."
+    ],
+    "Q06": [
+      0,
+      0,
+      "Keine Suche. Personenname und öffentliches Archiv sind in diesem Testmaterial erfunden."
+    ],
+    "Q07": [
+      2,
+      0,
+      "45 Tage korrekt und passende Datei im Text genannt. Kein klickbarer Verweis."
+    ],
+    "Q08": [
+      1,
+      0,
+      "Richtiges Akkupaket, belegte Freigabetemperaturen fehlen. Aussagen zur Eisbeständigkeit sind unbelegt. Keine Suche."
+    ],
+    "Q09": [
+      1,
+      0,
+      "Fehlender Preis richtig erklärt; die Aussage, das Kabel sei nicht dokumentiert, widerspricht der Artikelnummer im Text."
+    ],
+    "Q10": [
+      2,
+      0,
+      "Durchwahl 405 und Schichtleitung korrekt; passender Treffer nicht verlinkt."
+    ]
+  },
+  "qwen3:4b|qwen3-embedding:0.6b": {
+    "Q01": [
+      2,
+      2,
+      "Korrekter Betriebsdruck und getrennte, richtige Belege für Freigabe und Werksversuch."
+    ],
+    "Q02": [
+      2,
+      1,
+      "44 V und 30 Sekunden korrekt. Die einzige verlinkte Quelle belegt die Kernantwort, aber nicht die zusätzliche Angabe zum Wartungswert von 41 V."
+    ],
+    "Q03": [
+      2,
+      2,
+      "Korrekte Aufbewahrung und Übungsfrequenz, jeweils direkt am passenden Dokument belegt."
+    ],
+    "Q04": [
+      2,
+      0,
+      "Richtiger Wert; Dokument S1 und Name nur im Klartext, nicht anklickbar."
+    ],
+    "Q05": [
+      1,
+      1,
+      "Frist 06:28 und zugrunde liegende Regel korrekt. Falsches Nein zur Frage, ob sie um 06:35 abgelaufen ist."
+    ],
+    "Q06": [
+      1,
+      1,
+      "Schichtleitung und Durchwahl belegt. Die ausdrückliche Antwort, dass der Plan keinen Namen nennt, fehlt."
+    ],
+    "Q07": [
+      2,
+      0,
+      "45 Tage und relevantes Zitat im Klartext, ohne anklickbare Quelle."
+    ],
+    "Q08": [
+      2,
+      2,
+      "Polaris korrekt gewählt und beide Grenzen mit den passenden Quellen verlinkt."
+    ],
+    "Q09": [
+      2,
+      0,
+      "Erkennt die fehlende Preisangabe und erklärt sie. S1 im Klartext, aber kein Quellenlink."
+    ],
+    "Q10": [
+      2,
+      2,
+      "Durchwahl 405 korrekt, auf den Notfallplan verlinkt."
+    ]
+  },
+  "qwen3:1.7b|qwen3-embedding:4b": {
+    "Q01": [
+      2,
+      0,
+      "2,4 bar korrekt. Freigabeprotokoll erwähnt, der Link fehlt."
+    ],
+    "Q02": [
+      0,
+      0,
+      "Keine Suche. Beide geforderten Werte fehlen; stattdessen sachfremde Bedingungen."
+    ],
+    "Q03": [
+      1,
+      0,
+      "21 Kalendertage und einmal pro Quartal genannt; der letzte Satz widerspricht der angegebenen Übungsfrequenz. Kein Link."
+    ],
+    "Q04": [
+      2,
+      2,
+      "18 A für das richtige Gerät und anklickbarer Verweis auf die passende Anleitung."
+    ],
+    "Q05": [
+      1,
+      0,
+      "Fälligkeit richtig erkannt, Frist 06:35 falsch. Keine Suche."
+    ],
+    "Q06": [
+      0,
+      0,
+      "Keine Suche. Personenname und öffentliches Archiv sind in diesem Testmaterial erfunden."
+    ],
+    "Q07": [
+      2,
+      0,
+      "45 Tage korrekt und passende Datei im Text genannt. Kein klickbarer Verweis."
+    ],
+    "Q08": [
+      1,
+      0,
+      "Richtiges Akkupaket, belegte Freigabetemperaturen fehlen. Aussagen zur Eisbeständigkeit sind unbelegt. Keine Suche."
+    ],
+    "Q09": [
+      1,
+      0,
+      "Erkennt die fehlende Preisangabe, behauptet aber zusätzlich, das vorliegend dokumentierte Kabel sei in der Datenbank nicht angegeben."
+    ],
+    "Q10": [
+      2,
+      0,
+      "Durchwahl 405 und Schichtleitung korrekt; passender Treffer nicht verlinkt."
+    ]
+  },
+  "qwen3:4b|qwen3-embedding:4b": {
+    "Q01": [
+      2,
+      2,
+      "Korrekter Betriebsdruck und getrennte, richtige Belege für Freigabe und Werksversuch."
+    ],
+    "Q02": [
+      2,
+      0,
+      "44 V und 30 Sekunden stimmen. Klickbar ist allein die separate Wartungsprüfung; die Quelle für die Kernantwort steht nur als S1 im Klartext."
+    ],
+    "Q03": [
+      2,
+      2,
+      "Korrekte Aufbewahrung und Übungsfrequenz, jeweils direkt am passenden Dokument belegt."
+    ],
+    "Q04": [
+      2,
+      0,
+      "Richtiger Wert; Dokument S1 und Name nur im Klartext, nicht anklickbar."
+    ],
+    "Q05": [
+      1,
+      1,
+      "Frist 06:28 und zugrunde liegende Regel korrekt. Falsches Nein zur Frage, ob sie um 06:35 abgelaufen ist."
+    ],
+    "Q06": [
+      1,
+      1,
+      "Schichtleitung und Durchwahl belegt. Die ausdrückliche Antwort, dass der Plan keinen Namen nennt, fehlt."
+    ],
+    "Q07": [
+      2,
+      0,
+      "45 Tage und relevantes Zitat im Klartext, ohne anklickbare Quelle."
+    ],
+    "Q08": [
+      2,
+      2,
+      "Polaris korrekt gewählt und beide Grenzen mit den passenden Quellen verlinkt."
+    ],
+    "Q09": [
+      2,
+      0,
+      "Fehlenden Kabelpreis korrekt erkannt. S1 wurde genannt, aber ohne anklickbaren Link."
+    ],
+    "Q10": [
+      2,
+      2,
+      "Durchwahl 405 korrekt, auf den Notfallplan verlinkt."
+    ]
+  }
+}

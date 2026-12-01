@@ -1,0 +1,8 @@
+.venv/
+data/
+data-4b/
+benchmarks/results/
+__pycache__/
+.pytest_cache/
+*.pyc
+

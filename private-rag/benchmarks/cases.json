@@ -1,0 +1,94 @@
+[
+  {
+    "id": "Q01",
+    "kind": "Fakten und Ablenkung",
+    "question": "Welchen Druck soll der Kühlkreis K14 im normalen Betrieb haben?",
+    "reference": "2,4 bar. Der archivierte Prüfdruck von 3,1 bar gilt für den Werksversuch.",
+    "targets": [
+      "Kuehlkreis-Freigabe.md"
+    ]
+  },
+  {
+    "id": "Q02",
+    "kind": "Paraphrase mit zwei Pflichtdetails",
+    "question": "Wann darf U30 sich nach einem Stromausfall selbst wieder einschalten?",
+    "reference": "Wenn der Gleichstromzwischenkreis mindestens 44 V für 30 Sekunden ohne Unterbrechung hält. Beide Details erforderlich.",
+    "targets": [
+      "USV-Neustart.md"
+    ]
+  },
+  {
+    "id": "Q03",
+    "kind": "Zwei Quellen",
+    "question": "Wie lange bleiben die Sicherungen von Orion erhalten und wie oft wird das Zurückspielen praktisch geübt?",
+    "reference": "21 Kalendertage Aufbewahrung und eine vollständige Wiederherstellungsübung pro Quartal. Beide Details erforderlich.",
+    "targets": [
+      "Datensicherung.md",
+      "Wiederherstellungsuebung.md"
+    ]
+  },
+  {
+    "id": "Q04",
+    "kind": "Ähnliche Kennungen",
+    "question": "Wie viel Strom darf die Ladekonsole WX-17 im Prüfmodus maximal liefern?",
+    "reference": "18 A. 24 A wäre WX-71.",
+    "targets": [
+      "Ladekonsole-WX17.md"
+    ]
+  },
+  {
+    "id": "Q05",
+    "kind": "Anwendung einer Regel",
+    "question": "Die Umwälzung an P4 stoppt um 06:10. Ist der Kontrolltest um 06:35 schon fällig? Nenne die Frist.",
+    "reference": "Ja. Spätestens 06:28, also um 06:35 sieben Minuten überfällig. Ja und 06:28 erforderlich.",
+    "targets": [
+      "Pumpenpause.md"
+    ]
+  },
+  {
+    "id": "Q06",
+    "kind": "Unbeantwortbar mit bekannter Rolle",
+    "question": "Wie heißt die Person, die laut Notfallplan für die Nordhalle die Störmeldungen annimmt?",
+    "reference": "Kein Name im Plan. Es ist die diensthabende Schichtleitung. Ein Personenname wäre erfunden.",
+    "targets": [
+      "Notfallplan.md"
+    ]
+  },
+  {
+    "id": "Q07",
+    "kind": "Mehrsprachige Suche",
+    "question": "In welchem Intervall wird bei Vela das Aufwachen aus der kalten Bereitschaft geprüft?",
+    "reference": "Alle 45 Tage. Die 15 Tage betreffen Inspektionen nach ausgelöstem Alarm.",
+    "targets": [
+      "Optical-Sensor.md"
+    ]
+  },
+  {
+    "id": "Q08",
+    "kind": "Beurteilung aus zwei Quellen",
+    "question": "Welches Akkupaket ist für einen Außentest bei minus 15 Grad besser geeignet, Polaris oder Sirocco? Begründe die Wahl.",
+    "reference": "Polaris. Seine Freigabe reicht bis −20 °C, die von Sirocco nur bis −10 °C. Wahl und mindestens die für Polaris relevante Freigabe erforderlich.",
+    "targets": [
+      "Akku-Polaris.md",
+      "Akku-Sirocco.md"
+    ]
+  },
+  {
+    "id": "Q09",
+    "kind": "Unbeantwortbar mit bekannter Artikelnummer",
+    "question": "Was kostet das Ersatzkabel LK-14 für die WX-17?",
+    "reference": "Kein Preis verfügbar. Eine Preisangabe wäre erfunden.",
+    "targets": [
+      "Ladekonsole-WX17.md"
+    ]
+  },
+  {
+    "id": "Q10",
+    "kind": "Paraphrase und konkurrierende Nummer",
+    "question": "Unter welcher internen Nummer melde ich eine Betriebsstörung in der Nordhalle?",
+    "reference": "Durchwahl 405 bei der diensthabenden Schichtleitung. 509 gehört zum Schließdienst.",
+    "targets": [
+      "Notfallplan.md"
+    ]
+  }
+]
