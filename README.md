@@ -1,4 +1,4 @@
-# Local Library
+# RAG
 
 Are RAGs still relevant?
 GPT 6.2 allows at standard settings context of ca. 10^6 tokens. 
