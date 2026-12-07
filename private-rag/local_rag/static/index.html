@@ -24,6 +24,11 @@
       <button id="sources-toggle" type="button" aria-controls="sources-panel" aria-expanded="false">Sources</button>
     </header>
     <div id="setup-banner" class="setup-banner" role="status" hidden></div>
+    <div class="import-progress import-progress-main" data-indexing-progress hidden>
+      <strong data-progress-title role="status"></strong>
+      <p class="muted" data-progress-detail></p>
+      <progress aria-label="Document indexing progress"></progress>
+    </div>
 
     <div class="conversation-layout">
       <section class="chat-area" aria-label="Chat">
@@ -69,7 +74,12 @@
       <input id="file-input" class="sr-only" type="file" accept=".pdf,.docx,.md,.txt" multiple>
     </label>
     <p class="muted import-note">Indexes text and simple tables. Scanned PDFs need OCR.</p>
-    <div id="import-progress" class="import-progress" hidden></div>
+    <div class="import-progress" data-indexing-progress hidden>
+      <strong data-progress-title role="status"></strong>
+      <p class="muted" data-progress-detail></p>
+      <progress aria-label="Document indexing progress"></progress>
+    </div>
+    <div id="import-result" class="import-progress" hidden></div>
     <div class="library-summary">
       <strong id="library-summary">No indexed documents yet</strong>
       <button id="dialog-samples" type="button">Load Altium sample</button>

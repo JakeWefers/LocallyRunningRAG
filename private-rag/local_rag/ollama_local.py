@@ -17,7 +17,7 @@ from .config import AppError, Config, RunCancelled
 
 class Decision(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["search_documents", "expand_context", "answer"]
+    action: Literal["search_documents", "expand_context", "answer", "answer_from_knowledge"]
     query: str = Field(max_length=400)
     answer: str = Field(max_length=12000)
     _context_tokens: int | None = PrivateAttr(default=None)
@@ -103,67 +103,85 @@ class LocalOllama:
         except httpx.HTTPError:
             pass  # The short indexing lease also expires automatically.
 
+    def _chat_completion(self, messages, cancel, *, schema=None, think=False, max_output=850):
+        if cancel.is_set():
+            raise RunCancelled("Response stopped.")
+        request = {
+            "model": self.config.chat_model,
+            "messages": messages,
+            "think": think,
+            "stream": True,
+            "keep_alive": 0,
+            "options": {
+                "num_ctx": self.config.context_length,
+                "num_predict": max_output,
+                "temperature": 0,
+                "num_batch": 128,
+            },
+        }
+        if schema is not None:
+            request["format"] = schema
+        content = ""
+        context_tokens = None
+        try:
+            with self.client.stream("POST", "/api/chat", json=request) as response:
+                response.raise_for_status()
+                for line in response.iter_lines():
+                    if cancel.is_set():
+                        raise RunCancelled("Response stopped.")
+                    if not line:
+                        continue
+                    part = json.loads(line)
+                    if part.get("error"):
+                        raise AppError("The local model could not complete the response. Try a shorter question or close other memory-heavy apps.")
+                    content += part.get("message", {}).get("content", "")
+                    if part.get("done"):
+                        prompt_tokens, output_tokens = part.get("prompt_eval_count"), part.get("eval_count")
+                        if type(prompt_tokens) is int and type(output_tokens) is int and min(prompt_tokens, output_tokens) >= 0:
+                            context_tokens = prompt_tokens + output_tokens
+                    if len(content) > 20000:
+                        raise AppError("The local model exceeded the response limit. Please ask a shorter question.")
+        except (httpx.HTTPError, json.JSONDecodeError) as exc:
+            raise AppError("The connection to local Ollama failed. Check Ollama and try again.") from exc
+        return content, context_tokens
+
+    def answer_text(self, messages, cancel):
+        # Qwen starts in thinking mode. Keep its draft in Ollama's separate thinking field.
+        content, context_tokens = self._chat_completion(messages, cancel, think=True, max_output=1700)
+        if not content.strip() or len(content) > 12000:
+            raise AppError("The local model did not return a usable answer.")
+        decision = Decision(action="answer", query="", answer=content.strip())
+        decision._context_tokens = context_tokens
+        return decision
+
     def decide(self, messages: list[dict], cancel: threading.Event, *, final=False, search_only=False) -> Decision:
         schema = Decision.model_json_schema()
-        required_action = "answer" if final else "search_documents" if search_only else None
-        if required_action:
-            schema["properties"]["action"] = {"type": "string", "const": required_action}
+        allowed = ("search_documents",) if search_only else ("answer", "answer_from_knowledge") if final else ()
+        if allowed:
+            schema["properties"]["action"] = {"type": "string", "enum": list(allowed)}
         request_messages = list(messages)
         # One repair only. A malformed response cannot create an infinite tool loop.
         for attempt in range(2):
-            if cancel.is_set():
-                raise RunCancelled("Response stopped.")
-            content = ""
-            context_tokens = None
+            content, context_tokens = self._chat_completion(request_messages, cancel, schema=schema)
             try:
-                with self.client.stream("POST", "/api/chat", json={
-                    "model": self.config.chat_model,
-                    "messages": request_messages,
-                    "format": schema,
-                    "think": False,
-                    "stream": True,
-                    "keep_alive": 0,
-                    "options": {
-                        "num_ctx": self.config.context_length,
-                        "num_predict": 850,
-                        "temperature": 0,
-                        "num_batch": 128,
-                    },
-                }) as response:
-                    response.raise_for_status()
-                    for line in response.iter_lines():
-                        if cancel.is_set():
-                            raise RunCancelled("Response stopped.")
-                        if not line:
-                            continue
-                        part = json.loads(line)
-                        if part.get("error"):
-                            raise AppError("The local model could not complete the response. Try a shorter question or close other memory-heavy apps.")
-                        content += part.get("message", {}).get("content", "")
-                        if part.get("done"):
-                            prompt_tokens, output_tokens = part.get("prompt_eval_count"), part.get("eval_count")
-                            if type(prompt_tokens) is int and type(output_tokens) is int and min(prompt_tokens, output_tokens) >= 0:
-                                context_tokens = prompt_tokens + output_tokens
-                        if len(content) > 20000:
-                            raise AppError("The local model exceeded the response limit. Please ask a shorter question.")
                 decision = Decision.model_validate_json(content)
-                if required_action and decision.action != required_action:
-                    raise ValueError(f"Expected {required_action}")
-                if decision.action != "answer" and not decision.query.strip():
-                    raise ValueError("Expected an answer, a search query, or a source label")
+                if allowed and decision.action not in allowed:
+                    raise ValueError("The action is unavailable")
+                if decision.action in {"search_documents", "expand_context"} and not decision.query.strip():
+                    raise ValueError("Expected a search query or source label")
                 if decision.action == "answer" and not decision.answer.strip():
                     raise ValueError("Expected a non-empty answer")
+                if decision.action == "answer_from_knowledge" and (decision.query.strip() or decision.answer.strip()):
+                    raise ValueError("Expected an empty query and answer for the fallback")
                 decision._context_tokens = context_tokens
                 return decision
-            except RunCancelled:
-                raise
-            except (httpx.HTTPError, json.JSONDecodeError) as exc:
-                raise AppError("The connection to local Ollama failed. Check Ollama and try again.") from exc
             except (ValidationError, ValueError):
-                repair_hint = {
-                    "answer": "Use action answer and provide your answer now.",
-                    "search_documents": "Use action search_documents with a new search phrase and an empty answer.",
-                }.get(required_action, "Use a search phrase for search_documents, a source label for expand_context, or a non-empty answer for answer.")
+                if search_only:
+                    repair_hint = "Use search_documents with a search phrase and an empty answer."
+                elif final:
+                    repair_hint = "Use answer with a cited reply, or answer_from_knowledge with an empty query and answer."
+                else:
+                    repair_hint = "Use only one of the currently available actions."
                 request_messages = messages + [{
                     "role": "user",
                     "content": "Your previous response did not match the required schema. Return exactly one valid JSON object with action, query, and answer. "

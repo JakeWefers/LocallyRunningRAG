@@ -51,13 +51,14 @@ async function refreshStatus() {
   } catch (_) {
     $("#setup-banner").hidden = false;
     $("#setup-banner").textContent = "The local app is not responding. Restart Start.command, then reload this page.";
+    for (const panel of document.querySelectorAll("[data-indexing-progress]")) panel.hidden = true;
   }
 }
 
 function renderStatus() {
   const s = state.status;
   $("#model-status").textContent = `${s.chat_model} · ${s.ready ? "local" : "setup needed"}`;
-  $("#question").placeholder = s.document_count ? "Ask about your documents…" : "Open Documents to add files…";
+  $("#question").placeholder = s.document_count ? "Ask about your documents…" : "Ask the local model…";
   const banner = $("#setup-banner");
   banner.replaceChildren();
   banner.hidden = s.ready;
@@ -131,25 +132,51 @@ function renderDocuments(reindexDisabled) {
 }
 
 function renderImportProgress(jobs) {
-  const box = $("#import-progress");
-  const active = jobs.find(j => ["queued", "indexing"].includes(j.status));
-  const last = active || jobs.at(-1);
-  box.replaceChildren();
-  box.hidden = !last;
-  if (!last) return;
-  if (active) {
-    if (active.chunks_total) {
-      box.append(el("strong", "", `Indexing ${active.file}`));
-      box.append(el("p", "", `${active.files_done} of ${countLabel(active.files_total, "document")} complete · ${active.chunks_done}/${countLabel(active.chunks_total, "passage")}`));
-      const progress = el("progress");
-      progress.max = active.chunks_total;
-      progress.value = active.chunks_done;
-      progress.setAttribute("aria-label", "Passages indexed");
-      box.append(progress);
+  const active = jobs.find(j => j.status === "indexing") || jobs.find(j => j.status === "queued");
+  let title = "Waiting to index documents…";
+  let {done = 0, total = 0, stage} = active?.progress || {};
+  let unit;
+  if (active?.chunks_total) {
+    title = `Embedding passages from ${active.file}`;
+    done = active.chunks_done;
+    total = active.chunks_total;
+    unit = "passage";
+  } else if (stage === "reading") {
+    title = `Reading ${active.file}`;
+    unit = "page";
+  } else if (stage === "splitting" || active?.file) {
+    title = `Preparing passages from ${active.file}`;
+    unit = "section";
+  }
+  const details = [];
+  if (active?.files_total > 1) {
+    details.push(`Document ${Math.min(active.files_done + 1, active.files_total)} of ${active.files_total}`);
+  }
+  if (total && unit) {
+    details.push(`${done.toLocaleString()} of ${countLabel(total, unit)} · ${Math.floor(100 * done / total)}%`);
+  } else if (active?.file) {
+    details.push("Waiting for a progress count.");
+  }
+  for (const panel of document.querySelectorAll("[data-indexing-progress]")) {
+    panel.hidden = !active;
+    if (!active) continue;
+    const heading = panel.querySelector("[data-progress-title]");
+    if (heading.textContent !== title) heading.textContent = title;
+    panel.querySelector("[data-progress-detail]").textContent = details.join(" · ");
+    const bar = panel.querySelector("progress");
+    if (total && unit) {
+      bar.max = total;
+      bar.value = done;
     } else {
-      box.append(el("strong", "", active.file ? `Preparing passages from ${active.file}…` : "Waiting to prepare documents…"));
+      bar.removeAttribute("value");
     }
-  } else {
+  }
+
+  const box = $("#import-result");
+  const last = jobs.at(-1);
+  box.replaceChildren();
+  box.hidden = !!active || !last;
+  if (!box.hidden) {
     box.append(el("strong", "", last.errors.length ? "Import finished with issues" : "Library is ready"));
     box.append(el("p", "", `${countLabel(last.files_done, "document")} processed${last.skipped ? ` · ${countLabel(last.skipped, "identical file")} skipped` : ""}.`));
     for (const error of last.errors) box.append(el("p", "", error));
@@ -315,7 +342,10 @@ function renderMessage(message) {
   const body = el("div", "message-body");
   const sources = message.role === "assistant" ? message.sources || [] : null;
   renderText(body, message.content, sources);
-  box.append(head, body);
+  box.append(head);
+  const knowledge = (message.trace || []).find(entry => entry.action === "answer_from_knowledge");
+  if (knowledge) box.append(el("p", "muted", knowledge.message));
+  box.append(body);
   const searches = (message.trace || []).filter(t => t.action === "search_documents");
   if (searches.length) {
     const details = el("details", "search-trace"); details.append(el("summary", "", `${searches.length} local semantic search${searches.length === 1 ? "" : "es"}`));
@@ -355,7 +385,9 @@ function showSources(sources) {
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       } catch (_) { toast("This original document is no longer in the library. The saved excerpt is still shown here."); }
     });
-    details.append(original, el("span", "", `Similarity ${Number(source.score).toFixed(2)}`)); card.append(details); list.append(card);
+    details.append(original);
+    if (Number.isFinite(source.score)) details.append(el("span", "", `Similarity ${source.score.toFixed(2)}`));
+    card.append(details); list.append(card);
   }
 }
 
@@ -375,7 +407,6 @@ async function sendQuestion(event) {
   const question = $("#question").value.trim();
   if (!question || state.running) return;
   if (!state.status?.ready) return toast("Complete the local model setup first. See the setup message above.");
-  if (!state.status.document_count) { showLibrary(); return toast("Add documents or load the sample library before asking about your collection."); }
   try {
     if (!state.current) state.current = {...await (await api("/api/chats", {method: "POST", body: "{}"})).json(), messages: []};
     state.current.messages.push({role: "user", content: question});
@@ -392,6 +423,7 @@ async function sendQuestion(event) {
       if (data.type === "status") {
         $("#activity-title").textContent = data.message;
         $("#activity-query").textContent = data.query || "";
+        if (data.stage === "general_knowledge") showSources([]);
       } else if (data.type === "context_usage") renderContextUsage(data);
       else if (data.type === "search") showSources(data.sources);
       else if (["answer", "error"].includes(data.type)) {

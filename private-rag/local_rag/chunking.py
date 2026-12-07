@@ -3,6 +3,7 @@
 import math
 import re
 from bisect import bisect_right
+from collections import deque
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
@@ -334,15 +335,24 @@ def _table_chunks(text, maximum):
         yield start, end, header
 
 
-def build_index(pages: list[Passage], embed: Callable[[list[str]], Iterable[list[float]]]):
+def build_index(
+    pages: list[Passage],
+    embed: Callable[[list[str]], Iterable[list[float]]],
+    *,
+    progress: Callable[[int, int], None] | None = None,
+):
+    remaining = deque(_sections(pages))
+    section_count = len(remaining)
+    if progress is not None:
+        progress(0, section_count)
     sections, chunks = [], []
-    for heading, kind, blocks in _sections(pages):
+    for section_id in range(section_count):
+        heading, kind, blocks = remaining.popleft()
         offsets, cursor = [], 0
         for _, text, page in blocks:
             offsets.append((cursor, page))
             cursor += len(text) + 2
         section = Section(heading, "\n\n".join(block[1] for block in blocks), kind, tuple(offsets))
-        section_id = len(sections)
         sections.append(section)
         # Count the repeated heading too, and leave room for encoder markers.
         maximum = MAX_TOKENS - 4 - (token_count(heading + "\n\n") if heading else 0)
@@ -355,6 +365,8 @@ def build_index(pages: list[Passage], embed: Callable[[list[str]], Iterable[list
             if token_count(chunk.embedding_text) >= MAX_TOKENS:
                 raise ValueError("Could not fit a natural index passage inside its token limit")
             chunks.append(chunk)
+        if progress is not None:
+            progress(section_id + 1, section_count)
     return sections, chunks
 
 

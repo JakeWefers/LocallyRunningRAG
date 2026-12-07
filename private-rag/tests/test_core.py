@@ -45,6 +45,9 @@ class FakeOllama:
     def release_embedding(self):
         pass
 
+    def answer_text(self, messages, cancel):
+        return self.decide(messages, cancel, final=True)
+
     def decide(self, messages, cancel, final=False, search_only=False):
         self.received.append((messages, final))
         if not self.decisions:
@@ -158,6 +161,37 @@ def test_simple_pdf_table_preserves_cell_relationships():
     assert any("simple table" in w for w in warnings)
 
 
+def test_import_reports_pdf_and_section_progress(config, monkeypatch):
+    service = Service(config, ollama=FakeOllama(config))
+    updates = []
+    update_job = service._update_job
+
+    def observe(job_id, **values):
+        update_job(job_id, **values)
+        if values.get("progress"):
+            updates.append(values["progress"])
+
+    monkeypatch.setattr(service, "_update_job", observe)
+    with TestClient(create_app(config, service=service)) as client:
+        upload = client.post("/api/documents", headers={"X-Local-RAG": "1"}, files={
+            "files": ("table.pdf", ruled_table_pdf(), "application/pdf"),
+        })
+        upload.raise_for_status()
+        job_id = upload.json()["job_id"]
+        assert wait_for_import(service, job_id)["status"] == "done"
+        job = next(item for item in client.get("/api/status").json()["jobs"] if item["id"] == job_id)
+
+    assert updates == [
+        {"stage": "reading", "done": 0, "total": 0},
+        {"stage": "reading", "done": 0, "total": 1},
+        {"stage": "reading", "done": 1, "total": 1},
+        {"stage": "splitting", "done": 0, "total": 0},
+        {"stage": "splitting", "done": 0, "total": 1},
+        {"stage": "splitting", "done": 1, "total": 1},
+    ]
+    assert job["chunks_done"] == job["chunks_total"] == 1
+
+
 def test_table_headers_repeat_in_separate_blocks():
     blocks = table_blocks([["Key", "Description"]] + [[str(i), "Long explanation " * 5] for i in range(20)], max_chars=300)
     assert len(blocks) > 1 and all(b.startswith("| Key | Description |") for b in blocks)
@@ -215,6 +249,33 @@ def test_model_version_mismatch_is_rejected(config):
     store.close()
 
 
+def test_document_overview_uses_opening_and_later_excerpts(config):
+    fake = FakeOllama(config, [
+        Decision(action="answer", query="", answer="It covers textile printing [S1] and daily maintenance [S3]."),
+        Decision(action="answer", query="", answer="The evidence describes textile printing [S1]."),
+    ])
+    service = Service(config, ollama=fake)
+    with TestClient(create_app(config, service=service)) as client:
+        content = b"# Opening\n\nTextile screen manufacturing.\n\n# Production\n\nPlating procedure.\n\n# Maintenance\n\nInspect the equipment daily."
+        job_id = service.enqueue_import([("manual.md", content)])["job_id"]
+        assert wait_for_import(service, job_id)["status"] == "done"
+        headers = {"X-Local-RAG": "1"}
+        chat = client.post("/api/chats", headers=headers).raise_for_status().json()
+        path = f"/api/chats/{chat['id']}/messages"
+        for question in ("whats the document about", "are you sure?"):
+            response = client.post(path, headers=headers, json={"question": question}).raise_for_status()
+            answer = json.loads(response.text.splitlines()[-1])
+            assert answer["type"] == "answer" and not answer["warnings"]
+            message = answer["message"]
+            assert [source["heading"] for source in message["sources"]] == ["Opening", "Production", "Maintenance"]
+            assert message["trace"] == [{"action": "read_document_overview", "count": 3}]
+    assert len(fake.received) == 2
+    for messages, final in fake.received:
+        assert final
+        assert "Textile screen manufacturing." in messages[-1]["content"]
+        assert all(message["role"] != "assistant" for message in messages)
+
+
 def test_llm_directs_search_and_followup_uses_history(config):
     fake = FakeOllama(config, [Decision(action="search_documents", query="Häufigkeit der Wiederherstellungstests", answer=""), Decision(action="answer", query="", answer="Einmal pro Quartal. [S1]")])
     service = Service(config, ollama=fake)
@@ -237,6 +298,8 @@ def test_search_loop_is_bounded(config):
     decision = Decision(action="search_documents", query="same query", answer="")
     fake = FakeOllama(config, [decision, decision, decision])
     service = Service(config, ollama=fake)
+    job = service.enqueue_import([("notes.txt", b"Notes describe a scheduled inspection.")])["job_id"]
+    assert wait_for_import(service, job)["status"] == "done"
     chat = service.store.new_chat(); history, cancel = service.prepare_chat(chat["id"], "Question")
     try: events = list(service.chat_events(chat["id"], "Question", history, cancel))
     finally: service.release_run(chat["id"])
@@ -245,10 +308,45 @@ def test_search_loop_is_bounded(config):
     service.close()
 
 
+def test_unanswered_document_question_uses_knowledge_without_source_passages(config):
+    class KnowledgeOllama(FakeOllama):
+        def decide(self, messages, cancel, final=False, search_only=False):
+            if not self.received:
+                assert search_only
+            return super().decide(messages, cancel, final=final, search_only=search_only)
+
+    fake = KnowledgeOllama(config, [
+        Decision(action="search_documents", query="nickel solution green cause", answer=""),
+        Decision(action="answer_from_knowledge", query="", answer=""),
+        Decision(action="answer", query="", answer="Nickel ions absorb parts of the visible spectrum. [S1]"),
+    ])
+    with TestClient(create_app(config, service=Service(config, ollama=fake))) as client:
+        service = client.app.state.service
+        job = service.enqueue_import([("manual.txt", b"The plating solution sometimes looks green.")])["job_id"]
+        assert wait_for_import(service, job)["status"] == "done"
+        chat = service.store.new_chat()
+        service.store.add_message(chat["id"], "user", "Why is the nickel solution green?")
+        service.store.add_message(chat["id"], "assistant", "A prior reply with no evidence.")
+        response = client.post(f"/api/chats/{chat['id']}/messages", headers={"X-Local-RAG": "1"},
+                               json={"question": "Why does it look green instead of blue?"}).raise_for_status()
+        events = [json.loads(line) for line in response.text.splitlines()]
+        reply = events[-1]["message"]
+        assert any(event["type"] == "search" and event["count"] == 1 for event in events)
+        assert any(event.get("stage") == "general_knowledge" for event in events[:-1])
+        assert reply["content"] == "Nickel ions absorb parts of the visible spectrum."
+        assert reply["sources"] == []
+        assert [item["action"] for item in reply["trace"]] == ["search_documents", "answer_from_knowledge"]
+    messages = fake.received[-1][0]
+    assert "Why is the nickel solution green?" in [message["content"] for message in messages]
+    assert all(message["role"] != "assistant" and "sometimes looks green" not in message["content"] for message in messages)
+
+
 def test_scope_followup_retries_a_broad_assessment_search(config):
     class ComparingOllama(FakeOllama):
         def decide(self, messages, cancel, final=False, search_only=False):
-            if len(self.received) == 1:
+            if not self.received:
+                assert search_only
+            elif len(self.received) == 1:
                 assert search_only
                 assert "specific candidates by name" in messages[-1]["content"]
             else:
@@ -350,6 +448,28 @@ def test_local_ollama_uses_query_instruction_and_no_proxy(config, monkeypatch):
     assert received[1]["input"][0].startswith("Instruct: ") and "Query: Welche Regeln gelten?" in received[1]["input"][0]
     assert received[1]["keep_alive"] == 0
     ollama.close()
+
+
+def test_local_summary_reads_only_the_final_answer(config):
+    def handler(request):
+        body = json.loads(request.content)
+        assert body["think"] is True and "format" not in body
+        parts = [
+            {"message": {"thinking": "Draft reasoning.", "content": ""}, "done": False},
+            {"message": {"content": "The manual covers plating [S1]."}, "done": True,
+             "prompt_eval_count": 40, "eval_count": 10},
+        ]
+        return httpx.Response(200, text="\n".join(map(json.dumps, parts)))
+
+    model = LocalOllama(config)
+    model.client.close()
+    model.client = httpx.Client(base_url=model.BASE_URL, transport=httpx.MockTransport(handler), trust_env=False)
+    try:
+        reply = model.answer_text([{"role": "user", "content": "Summarize the document"}], threading.Event())
+        assert reply.answer == "The manual covers plating [S1]."
+        assert reply.context_tokens == 50
+    finally:
+        model.close()
 
 
 def test_context_usage_reaches_chat_stream_and_saved_answer(config):

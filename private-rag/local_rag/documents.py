@@ -2,6 +2,7 @@ import io
 import re
 import zipfile
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree
@@ -165,7 +166,9 @@ def _pdf_table_passages(page, page_number, headings):
     return passages, len(tables)
 
 
-def extract_pages(filename: str, content: bytes) -> tuple[list[Passage], int, list[str]]:
+def extract_pages(
+    filename: str, content: bytes, *, progress: Callable[[int, int], None] | None = None,
+) -> tuple[list[Passage], int, list[str]]:
     extension = Path(filename).suffix.lower()
     warnings = []
     try:
@@ -174,6 +177,8 @@ def extract_pages(filename: str, content: bytes) -> tuple[list[Passage], int, li
             if reader.is_encrypted and not reader.decrypt(""):
                 raise AppError("This PDF is password-protected. Import an unlocked copy.")
             page_count = len(reader.pages)
+            if progress is not None:
+                progress(0, page_count)
             pages = []
             blank = 0
             table_count = 0
@@ -199,6 +204,8 @@ def extract_pages(filename: str, content: bytes) -> tuple[list[Passage], int, li
                     table_count += page_table_count
                     pages.extend(page_passages)
                     page.close()
+                    if progress is not None:
+                        progress(page_number, page_count)
             if blank:
                 warnings.append(f"{blank} page(s) have no extractable text; they may be blank or image-only. Meaningful scanned pages need local OCR before import.")
             if image_pages:

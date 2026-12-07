@@ -302,6 +302,9 @@ p { margin: 0.5rem 0; }
 .sample-questions summary { color: var(--muted); cursor: pointer; }
 .sample-questions button { display: block; color: var(--accent); text-align: left; }
 .import-progress { margin: 0.75rem 0; overflow-wrap: anywhere; }
+.import-progress-main { flex: none; margin: 0; padding: 0.65rem var(--gutter); border-bottom: 1px solid var(--line); }
+.import-progress p { margin: 0.25rem 0; }
+.import-progress p:empty { display: none; }
 .import-progress progress { display: block; width: 100%; accent-color: var(--accent); }
 
 .toast {

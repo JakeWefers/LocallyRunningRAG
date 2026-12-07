@@ -37,10 +37,11 @@ Setup needs about 5 GB for the two model downloads plus space for Python depende
 ##How it works
 
 1. The chat model receives the current question and a bounded selection of recent conversation history.
-2. Ollama returns a structured action. It can search with `search_documents`, request more context from a particular match with `expand_context`, or reply with `answer`.
+2. The app searches first for substantive questions. Ollama returns a structured action to search, read more context around a match, answer with citations, or request a general-knowledge answer.
 3. Python validates the action. It exposes no shell, arbitrary file, or internet tools.
 4. Query text is embedded locally, and Qdrant searches the document vectors using cosine similarity.
 5. Excerpts, document names, and locations return to the model. It can refine the query or request the surrounding section once when it needs more context. The expanded excerpt keeps the matched passage and stays within the answer's evidence budget.
+6. If the retrieved passages cannot answer the question, the app says so and asks the local model for a general-knowledge reply. The fallback uses the current and recent user questions, and it has no document citations.
 
 Each turn allows up to two searches, one context expansion, and one repair attempt per malformed response. Unknown source labels are removed and a warning is shown. Similarity scores indicate how closely text matches the query. Check the cited passages for factual support.
 

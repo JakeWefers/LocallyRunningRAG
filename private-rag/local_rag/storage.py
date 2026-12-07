@@ -15,6 +15,10 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
+def passage_id(document_id, chunk):
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"{document_id}:{chunk}"))
+
+
 class Storage:
     COLLECTION = "private_passages"
 
@@ -130,7 +134,7 @@ class Storage:
             else:
                 payload = {"page": passage.page, "kind": passage.kind}
             payload.update(document_id=doc_id, name=name, text=passage.text, chunk=chunk_index)
-            point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{doc_id}:{chunk_index}"))
+            point_id = passage_id(doc_id, chunk_index)
             points.append(models.PointStruct(id=point_id, vector=vector, payload=payload))
         with self.lock:
             self.vectors.upsert(self.COLLECTION, points=points)
@@ -191,6 +195,23 @@ class Storage:
                 query_filter=models.Filter(must=[models.FieldCondition(key="document_id", match=models.MatchAny(any=ready))]),
             ).points
             return [{**hit.payload, "point_id": str(hit.id), "score": round(hit.score, 4)} for hit in hits]
+
+    def overview_passages(self, document):
+        """Read opening, middle, and closing passages from one ready document."""
+        count = document["chunks"]
+        if not count:
+            return []
+        last = count - 1
+        indices = sorted({0, min(1, last), last // 3, 2 * last // 3, last})
+        with self.lock:
+            records = self.vectors.retrieve(
+                self.COLLECTION, [passage_id(document["id"], index) for index in indices],
+                with_payload=True, with_vectors=False,
+            )
+        return [
+            {**record.payload, "point_id": str(record.id), "text": record.payload["text"][:900].strip()}
+            for record in sorted(records, key=lambda record: record.payload["chunk"])
+        ]
 
     def new_chat(self):
         chat_id = str(uuid.uuid4())
