@@ -20,11 +20,19 @@ class Decision(BaseModel):
     action: Literal["search_documents", "expand_context", "answer", "answer_from_knowledge"]
     query: str = Field(max_length=400)
     answer: str = Field(max_length=12000)
+    # Only the general-knowledge fallback consumes this flag. A missing choice
+    # keeps thinking enabled, and strict validation rejects strings such as "false".
+    use_thinking: bool = Field(default=True, strict=True)
     _context_tokens: int | None = PrivateAttr(default=None)
 
     @property
     def context_tokens(self) -> int | None:
         return self._context_tokens
+
+
+class DirectReply(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    answer: str = Field(max_length=12000)
 
 
 class LocalOllama:
@@ -145,9 +153,19 @@ class LocalOllama:
             raise AppError("The connection to local Ollama failed. Check Ollama and try again.") from exc
         return content, context_tokens
 
-    def answer_text(self, messages, cancel):
-        # Qwen starts in thinking mode. Keep its draft in Ollama's separate thinking field.
-        content, context_tokens = self._chat_completion(messages, cancel, think=True, max_output=1700)
+    def answer_text(self, messages, cancel, *, think=True):
+        # Some Qwen3 templates open a thinking block even with think=false.
+        # Constrain the direct reply to an answer field so generation starts
+        # with the requested output. In thinking mode, Ollama separates the draft.
+        schema = None if think else DirectReply.model_json_schema()
+        content, context_tokens = self._chat_completion(
+            messages, cancel, schema=schema, think=think, max_output=1700,
+        )
+        if not think:
+            try:
+                content = DirectReply.model_validate_json(content).answer
+            except ValidationError as exc:
+                raise AppError("The local model did not return a usable direct answer.") from exc
         if not content.strip() or len(content) > 12000:
             raise AppError("The local model did not return a usable answer.")
         decision = Decision(action="answer", query="", answer=content.strip())
@@ -157,8 +175,26 @@ class LocalOllama:
     def decide(self, messages: list[dict], cancel: threading.Event, *, final=False, search_only=False) -> Decision:
         schema = Decision.model_json_schema()
         allowed = ("search_documents",) if search_only else ("answer", "answer_from_knowledge") if final else ()
-        if allowed:
-            schema["properties"]["action"] = {"type": "string", "enum": list(allowed)}
+        properties = schema["properties"]
+        actions = allowed or properties["action"]["enum"]
+        properties["action"]["enum"] = [action for action in actions if action != "answer_from_knowledge"]
+        thinking_field = properties.pop("use_thinking")
+        if not search_only:
+            # Separate the fallback shape so Ollama's grammar can enforce empty
+            # query and answer fields. This call plans the reply; the next call writes it.
+            # Strip the Python default from the schema so Qwen chooses the mode itself.
+            fallback_fields = {
+                "action": {"const": "answer_from_knowledge"},
+                "query": {"const": ""},
+                "answer": {"const": ""},
+                "use_thinking": {"type": thinking_field["type"]},
+            }
+            schema = {"anyOf": [schema, {
+                "type": "object",
+                "properties": fallback_fields,
+                "required": list(fallback_fields),
+                "additionalProperties": False,
+            }]}
         request_messages = list(messages)
         # One repair only. A malformed response cannot create an infinite tool loop.
         for attempt in range(2):
@@ -182,9 +218,11 @@ class LocalOllama:
                     repair_hint = "Use answer with a cited reply, or answer_from_knowledge with an empty query and answer."
                 else:
                     repair_hint = "Use only one of the currently available actions."
+                if not search_only:
+                    repair_hint += " For answer_from_knowledge, return empty query and answer fields and a boolean use_thinking."
                 request_messages = messages + [{
                     "role": "user",
-                    "content": "Your previous response did not match the required schema. Return exactly one valid JSON object with action, query, and answer. "
+                    "content": "Your previous response did not match the schema. Return exactly one valid JSON object. "
                     + repair_hint,
                 }]
         raise AppError("The local model returned an invalid action twice. The request was stopped; no command was executed. Please rephrase your question.")

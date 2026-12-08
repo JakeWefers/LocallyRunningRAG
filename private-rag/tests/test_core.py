@@ -45,7 +45,7 @@ class FakeOllama:
     def release_embedding(self):
         pass
 
-    def answer_text(self, messages, cancel):
+    def answer_text(self, messages, cancel, *, think=True):
         return self.decide(messages, cancel, final=True)
 
     def decide(self, messages, cancel, final=False, search_only=False):
@@ -308,19 +308,40 @@ def test_search_loop_is_bounded(config):
     service.close()
 
 
-def test_unanswered_document_question_uses_knowledge_without_source_passages(config):
-    class KnowledgeOllama(FakeOllama):
-        def decide(self, messages, cancel, final=False, search_only=False):
-            if not self.received:
-                assert search_only
-            return super().decide(messages, cancel, final=final, search_only=search_only)
+@pytest.mark.parametrize(("recommendation", "expected_thinking"), [(False, False), (True, True), (None, True)])
+def test_unanswered_document_question_uses_knowledge_without_source_passages(
+    config, recommendation, expected_thinking,
+):
+    chat_calls = []
 
-    fake = KnowledgeOllama(config, [
-        Decision(action="search_documents", query="nickel solution green cause", answer=""),
-        Decision(action="answer_from_knowledge", query="", answer=""),
-        Decision(action="answer", query="", answer="Nickel ions absorb parts of the visible spectrum. [S1]"),
-    ])
-    with TestClient(create_app(config, service=Service(config, ollama=fake))) as client:
+    def handler(request):
+        if request.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": [
+                {"name": name, "digest": "embedding-test"}
+                for name in (config.chat_model, config.embedding_model)
+            ]})
+        body = json.loads(request.content)
+        if request.url.path == "/api/embed":
+            return httpx.Response(200, json={"embeddings": [[1.0, 0.0, 0.0] for _ in body["input"]]})
+        assert request.url.path == "/api/chat"
+        chat_calls.append(body)
+        if len(chat_calls) == 1:
+            content = json.dumps({"action": "search_documents", "query": "nickel solution green cause", "answer": ""})
+        elif len(chat_calls) == 2:
+            route = {"action": "answer_from_knowledge", "query": "", "answer": ""}
+            if recommendation is not None:
+                route["use_thinking"] = recommendation
+            content = json.dumps(route)
+        else:
+            content = "Nickel ions absorb parts of the visible spectrum. [S1]"
+            if "format" in body:
+                content = json.dumps({"answer": content})
+        return httpx.Response(200, text=json.dumps({"message": {"content": content}, "done": True}) + "\n")
+
+    model = LocalOllama(config)
+    model.client.close()
+    model.client = httpx.Client(base_url=model.BASE_URL, transport=httpx.MockTransport(handler), trust_env=False)
+    with TestClient(create_app(config, service=Service(config, ollama=model))) as client:
         service = client.app.state.service
         job = service.enqueue_import([("manual.txt", b"The plating solution sometimes looks green.")])["job_id"]
         assert wait_for_import(service, job)["status"] == "done"
@@ -336,7 +357,22 @@ def test_unanswered_document_question_uses_knowledge_without_source_passages(con
         assert reply["content"] == "Nickel ions absorb parts of the visible spectrum."
         assert reply["sources"] == []
         assert [item["action"] for item in reply["trace"]] == ["search_documents", "answer_from_knowledge"]
-    messages = fake.received[-1][0]
+        assert reply["trace"][-1]["use_thinking"] is expected_thinking
+    # One search decision, one evidence review and one answer. The evidence
+    # review provides the mode without a separate classification request.
+    search, review, fallback = chat_calls
+    assert search["format"]["properties"]["action"]["enum"] == ["search_documents"]
+    assert "use_thinking" not in search["format"]["properties"]
+    assert review["think"] is False
+    _, fallback_schema = review["format"]["anyOf"]
+    assert "use_thinking" in fallback_schema["required"]
+    assert fallback_schema["properties"]["answer"] == {"const": ""}
+    assert fallback["think"] is expected_thinking
+    if expected_thinking:
+        assert "format" not in fallback
+    else:
+        assert list(fallback["format"]["properties"]) == ["answer"]
+    messages = fallback["messages"]
     assert "Why is the nickel solution green?" in [message["content"] for message in messages]
     assert all(message["role"] != "assistant" and "sometimes looks green" not in message["content"] for message in messages)
 

@@ -41,7 +41,7 @@ Setup needs about 5 GB for the two model downloads plus space for Python depende
 3. Python validates the action. It exposes no shell, arbitrary file, or internet tools.
 4. Query text is embedded locally, and Qdrant searches the document vectors using cosine similarity.
 5. Excerpts, document names, and locations return to the model. It can refine the query or request the surrounding section once when it needs more context. The expanded excerpt keeps the matched passage and stays within the answer's evidence budget.
-6. If the retrieved passages cannot answer the question, the app says so and asks the local model for a general-knowledge reply. The fallback uses the current and recent user questions, and it has no document citations.
+6. If the retrieved passages cannot answer the question, the app says so and asks the local model for a general-knowledge reply using the current and recent user questions. In the same decision that selects this fallback, Qwen can turn thinking off for simple questions. Calculations, comparisons, and uncertain cases use thinking. If there is no decision to use, as with an empty library, thinking is enabled by default. General-knowledge replies have no document citations.
 
 Each turn allows up to two searches, one context expansion, and one repair attempt per malformed response. Unknown source labels are removed and a warning is shown. Similarity scores indicate how closely text matches the query. Check the cited passages for factual support.
 
