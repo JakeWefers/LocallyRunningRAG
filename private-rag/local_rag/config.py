@@ -3,6 +3,9 @@ from pathlib import Path
 import os
 
 
+SPARSEGPT_CHAT_MODEL = "qwen3-sparsegpt:4b"
+
+
 @dataclass(frozen=True)
 class Config:
     data_dir: Path
@@ -18,7 +21,12 @@ class Config:
     @classmethod
     def from_environment(cls):
         root = Path(__file__).resolve().parent.parent
-        return cls(data_dir=Path(os.environ.get("LOCAL_RAG_DATA_DIR", root / "data-4b")).resolve())
+        data_dir = Path(os.environ.get("LOCAL_RAG_DATA_DIR", root / "data-4b")).resolve()
+        if os.environ.get("LOCAL_RAG_USE_SPARSEGPT") == "1":
+            # Only the chat model changes. Existing document vectors use the
+            # same embedder and can be used to compare both chat models.
+            return cls(data_dir=data_dir, chat_model=SPARSEGPT_CHAT_MODEL)
+        return cls(data_dir=data_dir)
 
 
 class AppError(Exception):
